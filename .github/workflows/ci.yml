@@ -60,13 +60,12 @@ jobs:
           python machine_connections.py list
 
   python27:
-    name: unit tests (python 2.7, informational)
+    name: unit tests (python 2.7)
     runs-on: ubuntu-24.04
     container: python:2.7
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - run: python -m py_compile podmanlib.py machine_connections.py test_podmanlib.py podman.py
+      - run: python -m py_compile podmanlib.py machine_connections.py image_reference.py podman.py pmpy_server.py test_podmanlib.py test_cli.py test_engine.py test_oci.py test_server.py test_registry.py
       - run: python test_podmanlib.py
       - run: python test_cli.py
       - run: python test_engine.py
