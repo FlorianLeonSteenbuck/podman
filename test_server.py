@@ -326,6 +326,91 @@ class EngineServerTest(unittest.TestCase):
         with self.assertRaises(pl.ServerError):
             self.create(restart_policy="always:3")
 
+    # --- restart ---------------------------------------------------------------
+
+    def pid_logger(self, name, ignore_term=False):
+        """A long-running command that appends its pid to a file once it is ready. Returns (path, command)."""
+        path = os.path.join(self.tmp, name + ".pids")
+        code = ("import os, signal, time\n"
+                "%s"
+                "open(%r, 'a').write(str(os.getpid()) + '\\n')\n"
+                "time.sleep(30)\n") % ("signal.signal(signal.SIGTERM, signal.SIG_IGN)\n" if ignore_term else "", path)
+        return path, [sys.executable, "-c", code]
+
+    def pids(self, path):
+        try:
+            with open(path) as fh:
+                return fh.read().split()
+        except IOError:
+            return []
+
+    def test_restart_replaces_a_running_container_process(self):
+        path, command = self.pid_logger("plain")
+        cid = self.create(name="svc", command=command)
+        self.engine.start("svc")
+        self.assertTrue(self.wait_for(lambda: len(self.pids(path)) == 1))
+        self.engine.restart("svc", 5)
+        self.assertTrue(self.wait_for(lambda: len(self.pids(path)) == 2))
+        first, second = self.pids(path)
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.record(cid)["status"], "running")
+        self.assertFalse(self.record(cid)["stop_requested"])
+        self.engine.stop("svc", 5)
+        self.assertEqual(self.record(cid)["status"], "exited")
+
+    def test_restart_starts_a_container_that_is_not_running(self):
+        path, command = self.pid_logger("idle")
+        cid = self.create(name="idle", command=command)
+        self.assertEqual(self.record(cid)["status"], "created")
+        self.engine.restart("idle", 5)
+        self.assertTrue(self.wait_for(lambda: len(self.pids(path)) == 1))
+        self.assertEqual(self.record(cid)["status"], "running")
+        self.engine.stop("idle", 5)
+        self.engine.restart("idle", 5)  # exited: started again
+        self.assertTrue(self.wait_for(lambda: len(self.pids(path)) == 2))
+        self.assertEqual(self.record(cid)["status"], "running")
+
+    def test_restart_kills_a_container_that_ignores_term_after_the_timeout(self):
+        path, command = self.pid_logger("stubborn", ignore_term=True)
+        cid = self.create(name="stubborn", command=command)
+        self.engine.start("stubborn")
+        self.assertTrue(self.wait_for(lambda: len(self.pids(path)) == 1))
+        began = time.time()
+        self.engine.restart("stubborn", 1)
+        self.assertLess(time.time() - began, 8)  # KILL after the 1 s timeout, not the 10 s default
+        self.assertTrue(self.wait_for(lambda: len(self.pids(path)) == 2))
+        self.assertEqual(self.record(cid)["status"], "running")
+        self.engine.stop("stubborn", 1)
+
+    def test_restart_route_reads_timeout_and_t(self):
+        path, command = self.pid_logger("named", ignore_term=True)
+        self.create(name="named", command=command)
+        self.engine.start("named")
+        self.assertTrue(self.wait_for(lambda: len(self.pids(path)) == 1))
+        for count, query in ((2, {"timeout": 1}), (3, {"t": 1})):
+            began = time.time()
+            self.client().container_action("named", "restart", query)
+            self.assertLess(time.time() - began, 8, query)
+            self.assertTrue(self.wait_for(lambda: len(self.pids(path)) == count))
+        self.engine.stop("named", 1)
+
+    def test_restart_through_the_cli(self):
+        path, command = self.pid_logger("cli")
+        self.create(name="cli-svc", command=command)
+        self.engine.start("cli-svc")
+        self.assertTrue(self.wait_for(lambda: len(self.pids(path)) == 1))
+        code, out, err = self.podman(["restart", "-t", "2", "cli-svc"])
+        self.assertEqual((code, out), (0, "cli-svc\n"), err)
+        self.assertTrue(self.wait_for(lambda: len(self.pids(path)) == 2))
+        code, out, _ = self.podman(["inspect", "cli-svc", "--format", "{{.State.Status}}"])
+        self.assertEqual((code, out.strip()), (0, "running"))
+        self.engine.stop("cli-svc", 2)
+
+    def test_restart_of_an_unknown_container_is_an_error(self):
+        code, _, err = self.podman(["restart", "ghost"])
+        self.assertEqual(code, 1)
+        self.assertIn("no such container", err)
+
     def test_resume_starts_containers_that_were_running_with_a_policy(self):
         cid = self.create(name="svc", command=[sys.executable, "-c", SLEEP_LONG],
                           restart_policy="always")

@@ -146,7 +146,8 @@ rootfs directory: `pmpy_server.py --home DIR image-import NAME ROOTFS` (run whil
 
 Works:
 
-- Containers: create, start, wait, stop (TERM, then KILL), logs, `logs -f`, attached run (output while it runs),
+- Containers: create, start, wait, stop (TERM, then KILL), restart (stop, then start; `timeout` or `t` in the
+  query, as the client and the podman service spell it), logs, `logs -f`, attached run (output while it runs),
   inspect, list, rm (with -f for running containers), images, exists, exit status and output.
 - Pull from a registry: docker.io and other v2 registries with bearer token auth; the manifest of this machine
   is chosen from an index or list; blobs are checked against their digest; layers unpacked in order with
