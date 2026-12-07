@@ -47,7 +47,6 @@ import re
 import subprocess
 import sys
 import socket
-import socketserver
 import struct
 import tempfile
 import threading
@@ -59,16 +58,23 @@ from collections import OrderedDict
 
 try:  # Python 3
     import http.client as httpclient
+    import socketserver
     from http.server import BaseHTTPRequestHandler
     from urllib.parse import quote as url_quote, urlencode, unquote, parse_qs
     from urllib.request import Request, urlopen
     from urllib.error import HTTPError
 except ImportError:  # Python 2
     import httplib as httpclient
+    import SocketServer as socketserver
     from BaseHTTPServer import BaseHTTPRequestHandler
     from urllib import quote as url_quote, urlencode, unquote
     from urlparse import parse_qs
     from urllib2 import HTTPError, Request, urlopen
+
+
+def as_text(value):
+    """Python 2: a str is bytes, but a text file from io.open wants unicode. Python 3: returns value as is."""
+    return value.decode("utf-8") if isinstance(value, bytes) else value
 
 
 # ===========================================================================
@@ -1408,7 +1414,7 @@ def write_connection_conf(path, cfg):
     os.close(fd)
     try:
         with io.open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(cfg.to_text())
+            fh.write(as_text(cfg.to_text()))
         os.chmod(tmp, 0o644)
         os.rename(tmp, path)
     except Exception:
@@ -2347,7 +2353,7 @@ def write_bundle(bundle_dir, spec):
     if not os.path.isdir(bundle_dir):
         os.makedirs(bundle_dir)
     with io.open(os.path.join(bundle_dir, "config.json"), "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(spec, indent=2, sort_keys=True) + "\n")
+        fh.write(as_text(json.dumps(spec, indent=2, sort_keys=True) + "\n"))
     return bundle_dir
 
 
@@ -2618,7 +2624,7 @@ class EngineServer(object):
     def _save(self):
         tmp = self.state_path + ".tmp"
         with io.open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(self.state, indent=2, sort_keys=True) + "\n")
+            fh.write(as_text(json.dumps(self.state, indent=2, sort_keys=True) + "\n"))
         os.rename(tmp, self.state_path)
 
     def runtime(self):

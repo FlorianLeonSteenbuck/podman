@@ -91,7 +91,7 @@ class EngineServerTest(unittest.TestCase):
         os.makedirs(self.state_dir)
         self.runtime = os.path.join(self.tmp, "fake-crun")
         with io.open(self.runtime, "w", encoding="utf-8") as fh:
-            fh.write(FAKE_RUNTIME % {"python": sys.executable, "state": self.state_dir})
+            fh.write(pl.as_text(FAKE_RUNTIME % {"python": sys.executable, "state": self.state_dir}))
         os.chmod(self.runtime, stat.S_IRWXU)
         rootfs = os.path.join(self.tmp, "rootfs")
         os.makedirs(rootfs)

@@ -201,7 +201,7 @@ the checkout or the `go` binary is missing.
 
 - **lint**: pyflakes on all Python files.
 - **unit**: the unit tests and the command line tests on Python 3.10, 3.12 and 3.13, plus smoke runs.
-- **python27**: the unit tests on Python 2.7. This job is informational (`continue-on-error`).
+- **python27**: all test suites on Python 2.7 (the `python:2.7` image). The job must pass.
 - **crosscheck**: clones the upstream repositories shallowly, then runs the four checks
   against the Go original.
 
@@ -262,4 +262,6 @@ The plain name is taken by the semver function `Canonical`, which keeps its Go n
 
 The code is written for Python 2.7 and 3.x: `from __future__` imports, no
 f-strings, no type annotations, no `ctypes`. Python 3.10 to 3.13 are tested in CI.
-Python 2.7 is run in CI as an informational job; it was not run locally.
+Python 2.7 runs all six test suites in CI (the `python27` job must pass). What differs between the versions
+is kept in the import block of `podmanlib.py` (`socketserver`, `http.client`, ...) and in `as_text()`: a text
+file from `io.open` wants unicode, but on Python 2 `json.dumps` and `str` give bytes.
