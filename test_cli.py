@@ -11,6 +11,8 @@ import sys
 import tempfile
 import unittest
 
+import podmanlib as pl
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -34,7 +36,7 @@ class PodmanCliTest(unittest.TestCase):
     def write(self, name, obj):
         path = os.path.join(self.tmp, name)
         with io.open(path, "w", encoding="utf-8") as fh:
-            fh.write(obj if isinstance(obj, type(u"")) else json.dumps(obj))
+            fh.write(pl.as_text(obj if isinstance(obj, type(u"")) else json.dumps(obj)))
         return path
 
     def test_version_and_image_parse(self):

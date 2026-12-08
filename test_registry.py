@@ -249,7 +249,7 @@ class PullTest(unittest.TestCase):
         root = os.path.join(self.tmp, "root")
         os.makedirs(os.path.join(root, "d"))
         with io.open(os.path.join(root, "d", "gone"), "w") as fh:
-            fh.write("x")
+            fh.write(u"x")
         pl.apply_layer(make_layer([("d/.wh.gone", "file", "", 0o644)]), root)
         self.assertFalse(os.path.lexists(os.path.join(root, "d", "gone")))
         pl.apply_layer(make_layer([("../../escape-me", "file", "bad\n", 0o644)]), root)
@@ -266,7 +266,7 @@ class CliPullTest(unittest.TestCase):
         os.makedirs(state_dir)
         runtime = os.path.join(self.tmp, "fake-crun")
         with io.open(runtime, "w", encoding="utf-8") as fh:
-            fh.write(FAKE_RUNTIME % {"python": sys.executable, "state": state_dir})
+            fh.write(pl.as_text(FAKE_RUNTIME % {"python": sys.executable, "state": state_dir}))
         os.chmod(runtime, stat.S_IRWXU)
         self.engine = pl.EngineServer(self.home, runtime_path=runtime)
         self.sock = os.path.join(self.tmp, "api.sock")

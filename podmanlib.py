@@ -47,7 +47,6 @@ import re
 import subprocess
 import sys
 import socket
-import socketserver
 import struct
 import tempfile
 import threading
@@ -59,16 +58,23 @@ from collections import OrderedDict
 
 try:  # Python 3
     import http.client as httpclient
+    import socketserver
     from http.server import BaseHTTPRequestHandler
     from urllib.parse import quote as url_quote, urlencode, unquote, parse_qs
     from urllib.request import Request, urlopen
     from urllib.error import HTTPError
 except ImportError:  # Python 2
     import httplib as httpclient
+    import SocketServer as socketserver
     from BaseHTTPServer import BaseHTTPRequestHandler
     from urllib import quote as url_quote, urlencode, unquote
     from urlparse import parse_qs
     from urllib2 import HTTPError, Request, urlopen
+
+
+def as_text(value):
+    """Python 2: a str is bytes, but a text file from io.open wants unicode. Python 3: returns value as is."""
+    return value.decode("utf-8") if isinstance(value, bytes) else value
 
 
 # ===========================================================================
@@ -1408,7 +1414,7 @@ def write_connection_conf(path, cfg):
     os.close(fd)
     try:
         with io.open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(cfg.to_text())
+            fh.write(as_text(cfg.to_text()))
         os.chmod(tmp, 0o644)
         os.rename(tmp, path)
     except Exception:
@@ -2347,7 +2353,7 @@ def write_bundle(bundle_dir, spec):
     if not os.path.isdir(bundle_dir):
         os.makedirs(bundle_dir)
     with io.open(os.path.join(bundle_dir, "config.json"), "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(spec, indent=2, sort_keys=True) + "\n")
+        fh.write(as_text(json.dumps(spec, indent=2, sort_keys=True) + "\n"))
     return bundle_dir
 
 
@@ -2618,7 +2624,7 @@ class EngineServer(object):
     def _save(self):
         tmp = self.state_path + ".tmp"
         with io.open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(self.state, indent=2, sort_keys=True) + "\n")
+            fh.write(as_text(json.dumps(self.state, indent=2, sort_keys=True) + "\n"))
         os.rename(tmp, self.state_path)
 
     def runtime(self):
@@ -3042,6 +3048,13 @@ class EngineServer(object):
                 pass
             event.wait(ENGINE_STOP_TIMEOUT)
 
+    def restart(self, key, timeout):
+        """podman restart: stop as `stop` does (TERM, then KILL after timeout), then start again.
+
+        A container that is not running is just started. Starting resets restart_count, as a start does."""
+        self.stop(key, timeout)
+        self.start(key)
+
     def wait(self, key):
         c = self._container(key)
         event = self.done.get(c["id"])
@@ -3154,6 +3167,7 @@ class EngineServer(object):
             ("GET", r"^/libpod/containers/([^/]+)/json$", self.h_inspect_container),
             ("POST", r"^/libpod/containers/([^/]+)/start$", self.h_start),
             ("POST", r"^/libpod/containers/([^/]+)/stop$", self.h_stop),
+            ("POST", r"^/libpod/containers/([^/]+)/restart$", self.h_restart),
             ("POST", r"^/libpod/containers/([^/]+)/wait$", self.h_wait),
             ("GET", r"^/libpod/containers/([^/]+)/logs$", self.h_logs),
             ("DELETE", r"^/libpod/containers/([^/]+)$", self.h_delete),
@@ -3212,6 +3226,16 @@ class EngineServer(object):
     def h_stop(self, groups, query, body):
         timeout = int(query["timeout"][0]) if "timeout" in query else ENGINE_STOP_TIMEOUT
         self.stop(self._key(groups), timeout)
+        return 204, "text/plain", b""
+
+    def h_restart(self, groups, query, body):
+        # this client sends `timeout`, the podman service reads `t` for restart: both are accepted
+        timeout = ENGINE_STOP_TIMEOUT
+        for name in ("timeout", "t"):
+            if name in query:
+                timeout = int(query[name][0])
+                break
+        self.restart(self._key(groups), timeout)
         return 204, "text/plain", b""
 
     def h_wait(self, groups, query, body):
